@@ -12,7 +12,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const wanted = process.argv.slice(2);
 const live = wanted.includes("--live");
 const only = wanted.filter((word) => !word.startsWith("--"));
-const FREE = ["care", "review", "flow", "names", "restart", "drive", "providers", "look", "branch", "md", "draw", "select", "size", "fixes", "private", "storage", "optimize", "skills", "folder", "weigh", "spare", "openai"];
+const FREE = ["care", "review", "flow", "names", "restart", "drive", "providers", "look", "branch", "md", "draw", "select", "size", "fixes", "private", "storage", "optimize", "skills", "folder", "weigh", "spare", "openai", "standin"];
 const LIVE = {
   page: [""],
   act: ["suite", "feed", "hands", "allow", "deny", "trap", "secret", "see", "switch", "left", "go", "video"],
@@ -75,8 +75,8 @@ if (live) {
   }
   pages.close();
 } else {
-  // Ardia runs plugins without a compiler, so these do too.
-  await Promise.all(FREE.filter((name) => !only.length || only.includes(name)).map(async (name) => test(name, await build(name), "", {}, ["--jitless"])));
+  // Ardia runs plugins without a compiler, so these do too. Only the one with a real server can't.
+  await Promise.all(FREE.filter((name) => !only.length || only.includes(name)).map(async (name) => test(name, await build(name), "", {}, name === "standin" ? [] : ["--jitless"])));
 }
 rmSync(room, { recursive: true, force: true });
 console.log(bad ? `${bad} of them didn't pass` : "All passed");

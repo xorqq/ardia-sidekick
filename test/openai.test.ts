@@ -296,43 +296,6 @@ const before = listeners();
 for (let at = 0; at < 5; at++) await talk([]);
 ok("links don't leave listeners behind", listeners() === before && before === 2, [before, listeners()]);
 
-// The stand-in server that is there to try things by hand, over a real connection.
-const { serve } = await import("./server.mjs");
-const stand = await serve(0, "right");
-const THERE = `http://127.0.0.1:${stand.port}/v1`;
-// Not Node's own fetch: that one needs WebAssembly, and these tests run without a compiler.
-const { request } = await import("node:http");
-const wired = (url: string, init: any) =>
-  new Promise<any>((resolve, reject) => {
-    const call = request(url, { method: init.method ?? "GET", headers: init.headers }, (got) => {
-      const chunks: string[] = [];
-      got.setEncoding("utf8");
-      got.on("data", (part: string) => chunks.push(part));
-      got.on("error", reject);
-      got.on("end", () => resolve({ status: got.statusCode, headers: got.headers, ...(init.stream ? { chunks } : { body: chunks.join("") }) }));
-    });
-    call.on("error", reject);
-    call.end(init.body);
-  });
-G.__fetch = wired;
-ok("the stand-in wants its key", (await listModels(THERE, "wrong")).refused && (await listModels(THERE, "right")).models.length > 5);
-async function visit(model: string, picture: string | null = null) {
-  const got: any[] = [];
-  const one = openaiLink({ ...wanted, model }, { baseUrl: THERE, apiKey: "right" });
-  one.start((all) => {
-    got.push(...all);
-    for (const event of all) if (event.kind === "call") setTimeout(() => one.result(event.call, { content: [{ type: "text", text: "Ferry times" }] }), 1);
-  });
-  one.send("hello", picture);
-  const t = Date.now();
-  while (!got.some((event) => event.kind === "done" || event.kind === "error") && Date.now() - t < 4000) await wait(5);
-  one.stop();
-  return got.map((event) => (event.kind === "text" || event.kind === "error" ? event.text : event.kind === "call" ? `[${event.call.name}]` : "")).join("");
-}
-const seen = { talker: await visit("talker"), reader: await visit("reader"), both: await visit("two-tools-at-once"), blind: await visit("text-only", "abc"), bare: await visit("no-tools"), cut: await visit("cut-off"), broken: await visit("broken-arguments"), limited: await visit("rate-limited") };
-ok("every model of the stand-in does what it is for", /talker/.test(seen.talker) && /\[read_page\].*Ferry times/s.test(seen.reader) && /\[look\]\[read_page\]/.test(seen.both) && /without a picture/.test(seen.blind) && /without tools/.test(seen.bare) && /Cut off/.test(seen.cut) && !/\[close_tabs\]/.test(seen.broken) && /couldn't be read/.test(seen.broken) && /Rate limit/.test(seen.limited), seen);
-stand.close();
-
 // Through the chat, so page tools still go through use().
 G.__fetches = [];
 G.__fetch = async (url: string, init: any) => {
