@@ -10,7 +10,7 @@ import type { Timer } from "./after";
 import type { Ask, Site } from "./act";
 import { forgetThread, learn, recall, settle, signedIn } from "./accounts";
 import { antigravityLink } from "./antigravity";
-import { carried, configured, keyOf, knownEffort, read as readEndpoint, revision, saveEffort } from "./endpoint";
+import { carried, keyOf, knownEffort, read as readEndpoint, revision, saveEffort } from "./endpoint";
 import { openaiLink } from "./openai";
 import type { Local } from "./openai";
 import { ASK, FOLDER, LineSplitter, claudeLink, inWords, lostSession, plainAnswer, promptFor, skillBlock, wantsPicture } from "./claude";
@@ -96,6 +96,7 @@ type State = {
   bare: Id | null;
   reading: boolean;
   accounts: { [id in Id]?: Account };
+  off: { [id in Id]?: boolean };
   models: { [id in Id]: Model[] };
   picks: { [key: string]: boolean };
   others: { [id in Id]?: Limits };
@@ -194,6 +195,7 @@ const first: State = {
   bare: null,
   reading: false,
   accounts: {},
+  off: {},
   models: { claude: FIRST, codex: [], antigravity: [], openai: [] },
   picks: {},
   others: {},
@@ -661,6 +663,11 @@ function retire(helper: Helper): void {
   if (helper.pid) kill(helper.pid, "term").catch(() => {});
 }
 
+// Whoever is turned off doesn't wait for a next question. An answer that is being written may finish.
+export function dismiss(id: Id): void {
+  for (const helper of [...state.helpers.values()]) if (helper.by === id && !helper.run) retire(helper);
+}
+
 function rest(helper: Helper): void {
   cancel(helper.rest);
   helper.rest = after(REST, () => {
@@ -679,7 +686,7 @@ function helperFor(chat: Chat): Helper {
   // Antigravity has no tool to read one with.
   const skills = by === "antigravity" ? "" : skillsCatalog(enabledSkills(state.disabledSkills));
   // One that keeps a record can't go on once the chat is in a private window.
-  const key = `${by} ${pick.model} ${effort} ${secret} ${by === "openai" ? revision() : ""} ${skills}`;
+  const key = `${by} ${pick.model} ${effort} ${secret} ${by === "openai" ? revision() : ""} ${state.off[by] ? "off" : ""} ${skills}`;
   const old = state.helpers.get(chat.id);
   if (old && !old.dead && (old.run || old.key === key)) {
     if (!old.run) rest(old);
@@ -713,12 +720,13 @@ function helperFor(chat: Chat): Helper {
 }
 
 async function launch(helper: Helper): Promise<void> {
+  if (state.off[helper.by]) throw new Error(`${provider(helper.by).name} is turned off. Turn it on in Settings, or pick another model.`);
   state.launching += 1;
   try {
     await mkdir(FOLDER, { recursive: true });
     if (helper.dead) return;
     if (helper.by === "openai") {
-      const baseUrl = (await configured()) ? (await readEndpoint()).baseUrl : "";
+      const { baseUrl } = await readEndpoint();
       const local = openaiLink(helper.wanted, { baseUrl, apiKey: await keyOf(baseUrl) });
       helper.link = local;
       helper.local = local;

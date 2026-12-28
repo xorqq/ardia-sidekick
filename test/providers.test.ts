@@ -100,4 +100,50 @@ chat.setUsual(P("gemini-4-neon", "high", "antigravity")); ok("another company's 
 // Choosing what the menu shows
 const m = s.models.codex[0]; acc.flip("codex", m); ok("hiding the model in use moves on to another", s.provider !== "codex" && acc.menuModels("codex").length === 0, [s.provider, s.model]); for (const id of ["claude", "antigravity"] as const) for (const x of [...s.models[id]]) if (acc.isShown(id, x)) acc.flip(id, x); const left = (["claude", "codex", "antigravity"] as const).flatMap((id) => s.models[id].filter((x: any) => acc.isShown(id, x))); ok("the last one can't be hidden", left.length === 1, left.length);
 const gone = s.chats.find((c: any) => c.by === "codex" && c.session && !c.private), was = gone.session, up = cx.live; chat.deleteChat(gone); await wait(1700); ok("deleting a chat deletes it in Codex too", cx.deleted === was && cx.live <= up, [cx.deleted, was, cx.live, up]); ok("everything sent fits the published formats", wrong.length === 0, [...new Set(wrong)]);
+// Turning one off. It leaves the menus, nothing of it is started, and what it knew is there when it is on again.
+{
+  const native = new Proxy({}, { get: () => () => 0 }), inside: any = { __ardiaNative: native };
+  new Function("globalThis", "__ardiaNative", readFileSync(process.env.RT!, "utf8").replace("__MAX_NODES__", "50000").replace("__FLUENT__", "[]").replace(/const G = globalThis;/, "const G = arguments[0]; "))(inside, native);
+  G.__ui = inside.__ardiaUi;
+}
+const { Settings } = await import("../src/settings.tsx"), { missing } = await import("../src/panel.tsx");
+const every = (node: any): any[] => (node && typeof node === "object" ? [node, ...(node.$c ?? []).flatMap(every)] : []);
+const words = (node: any): string => (node?.$c ? node.$c.map(words).join(" ") : typeof node === "string" ? node : "");
+const page = () => words(Settings({ wide: true }));
+// The switches on the accounts, from top to bottom. Those in the lists below are pressed by their whole row.
+const knobs = () => every(Settings({ wide: true })).filter((node) => node.$h?.click && node.$c.length === 1 && String(node.$c[0].$s).includes("w-[26px]"));
+const tried = (name: string) => (G.__tried ?? []).filter((one: string) => one.split("/").pop() === name).length;
+const stale = () => { for (const one of Object.values(s.accounts) as any[]) one.at = 0; };
+s.picks = {}; s.usual = null; cx.play = talk("Codex here."); chat.stop(); for (const id of ["claude", "codex", "antigravity"] as const) await acc.check(id, true); await wait(60);
+ok("each one that is set up has a switch, and Custom API has none yet", knobs().length === 3 && acc.menuModels("codex").length > 0, [knobs().length, page().slice(0, 300)]);
+
+chat.newChat(); chat.choose(P("gpt-6.1-sol", "medium", "codex")); await chat.send("hello"); await quiet(); const before = cx.live;
+await knobs()[1].$h.click(); await wait(40);
+ok("off, Codex is gone from the menu and the settings say so", !acc.menuModels("codex").length && !acc.signedIn("codex") && / Off /.test(page()) && !page().includes("GPT-6.1 Sol"), page().slice(0, 500));
+ok("its program that was waiting has quit", before === 1 && cx.live === 0, [before, cx.live]);
+ok("the chat goes on with another one", s.provider === "claude" && acc.menuModels("claude").length > 0, is());
+G.__tried = []; stale(); acc.checkAll(); await acc.check("codex", true); await wait(120);
+ok("nothing of it is started, while the others are looked at", tried("codex") === 0 && tried("claude") > 0, G.__tried);
+await wait(300); s.off = {}; await acc.recall();
+ok("it stays off after a restart", !acc.signedIn("codex") && ((await host.get("providers")) as any).off.join() === "codex", (await host.get("providers") as any).off);
+const signIns = cx.log.filter((one: any) => one.method === "account/login/start").length;
+await acc.turn("codex", true);
+ok("on again it is all back in the same chat, without signing in", acc.menuModels("codex").length > 0 && s.provider === "codex" && cx.log.filter((one: any) => one.method === "account/login/start").length === signIns, is());
+
+cx.play = (out: any, threadId: string, turnId: string) => void setTimeout(() => talk("To the end.")(out, threadId, turnId), 150);
+void chat.send("a long one"); await wait(60); await acc.turn("codex", false); await quiet();
+ok("an answer that is being written is finished", last().text === "To the end." && !last().error, last());
+await acc.turn("codex", true);
+
+chat.setUsual(P("opus")); await acc.turn("claude", false); chat.newChat();
+ok("Claude can be off too, and new chats start with another one", s.provider !== "claude" && !acc.menuModels("claude").length && missing() === "", is());
+G.__tried = []; stale(); acc.greetNewcomer(); acc.checkAll(); chat.type("typing"); await wait(120); chat.type("");
+ok("and Claude Code isn't started for anything", tried("claude") === 0, G.__tried);
+await acc.turn("antigravity", false); await acc.turn("codex", false); chat.newChat();
+ok("with all of them off the empty chat says so", /is turned off/.test(missing()), [missing(), is()]);
+G.__tried = []; chat.type("hel"); await wait(40); await chat.send("hello?"); await quiet();
+ok("a question then says what to do, and starts nothing", last().error && /turned off\. Turn it on in Settings/.test(last().problem) && !G.__tried.some((one: string) => /claude|codex|agy/.test(one)), [last(), G.__tried]);
+await acc.turn("claude", true);
+ok("turning one on is enough", s.provider === "claude" && missing() === "", is()); await chat.send("and now?"); await quiet(); ok("and it answers", last().text === "From Claude.", last());
+
 console.log(bad ? `${bad} FAILED` : "all passed"); process.exit(bad ? 1 : 0);

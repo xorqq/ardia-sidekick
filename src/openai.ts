@@ -191,7 +191,7 @@ export function openaiLink({ model, effort, skills, room }: Wanted, { baseUrl, a
   }
 
   async function request(): Promise<void> {
-    if (!baseUrl) return emit([{ kind: "error", text: "Custom API is off. Turn it on in Settings, or pick another model." }]);
+    if (!baseUrl) return emit([{ kind: "error", text: "Custom API has no address. Set it up in Settings, or pick another model." }]);
     const mine = turn;
     const over = () => mine !== turn;
     try {

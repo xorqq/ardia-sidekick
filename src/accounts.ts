@@ -5,10 +5,10 @@ import { open } from "ardia/tabs";
 import { after, cancel } from "./after";
 import type { Timer } from "./after";
 import { AGY, AGY_ARGS, greet, signInto, sit } from "./antigravity";
-import { change, state, using } from "./chat";
+import { change, dismiss, seat, state, using } from "./chat";
 import { FOLDER, LineSplitter, PROGRAM, QUIET, claudeAsk } from "./claude";
 import { CODEX, CODEX_ARGS, HELLO, codexLimits } from "./codex";
-import { carried, configured, fallbackModel, forget, isOff, keyOf as openaiKey, listModels, read as readEndpoint, saveOff } from "./endpoint";
+import { carried, configured, fallbackModel, forget, keyOf as openaiKey, listModels, read as readEndpoint } from "./endpoint";
 import { heard, say } from "./link";
 import { lookAgain, notFound, start } from "./programs";
 import { PROVIDERS, antigravityModels, claudeAccount, claudeModels, codexAccount, codexModels, fields, isId, words } from "./providers";
@@ -236,7 +236,7 @@ const LOOK: { [id in Id]: (latest: () => boolean) => Promise<Account> } = {
     }
   },
   async openai(latest) {
-    if (!(await configured())) return plain("out", isOff() ? "" : "Add a Base URL and a model name.");
+    if (!(await configured())) return plain("out", "Add a Base URL and a model name.");
     const { baseUrl, model } = await readEndpoint();
     const { models, problem, refused } = await listModels(baseUrl, await openaiKey(baseUrl));
     if (!latest()) return plain("checking");
@@ -251,6 +251,7 @@ const LOOK: { [id in Id]: (latest: () => boolean) => Promise<Account> } = {
 
 const looking = new Map<Id, Promise<void>>();
 export function check(id: Id, again = false): Promise<void> {
+  if (state.off[id]) return Promise.resolve();
   if (again) lookAgain();
   const had = state.accounts[id];
   const busy = looking.get(id);
@@ -270,7 +271,7 @@ export function check(id: Id, again = false): Promise<void> {
       // What a custom server said is told in its own form, so that one stays open.
       if (id !== "openai" && (account.state === "in" || (id !== "claude" && account.state === "out")) && state.setup === id) state.setup = null;
       settle();
-      if (id === "claude" && account.state === "in" && (!greeting || state.settings)) readPlan();
+      if (id === "claude" && !state.off.claude && account.state === "in" && (!greeting || state.settings)) readPlan();
       change({});
       keep();
     });
@@ -278,11 +279,19 @@ export function check(id: Id, again = false): Promise<void> {
   return job;
 }
 
-export async function turnCustom(on: boolean): Promise<void> {
-  await saveOff(!on);
-  if (on) state.accounts.openai = plain("checking");
+// Off, it isn't in the menus and nothing of it is started or asked. Its sign-in, or its address and key, stay for when it is on again.
+export async function turn(id: Id, on: boolean): Promise<void> {
+  const { [id]: _, ...others } = state.off;
+  state.off = on ? others : { ...others, [id]: true };
+  if (!on) {
+    if (state.signing === id) stopSigning();
+    dismiss(id);
+  }
+  // On again, the chat you are in goes back to the model it had.
+  seat();
   change({});
-  await check("openai", true);
+  keep();
+  if (on) await check(id, true);
 }
 
 export async function forgetCustom(): Promise<void> {
@@ -290,7 +299,7 @@ export async function forgetCustom(): Promise<void> {
   listed = "";
   state.models.openai = [];
   if (state.usual?.provider === "openai") state.usual = null;
-  await check("openai", true);
+  await turn("openai", true);
   state.keepChoices?.();
 }
 
@@ -379,7 +388,8 @@ export async function forgetThread(thread: string): Promise<void> {
 }
 
 // Claude counts until it is known not to be on this Mac, so a chat can say what is missing.
-export const signedIn = (id: Id): boolean => (id === "claude" ? state.accounts.claude?.state !== "missing" : state.accounts[id]?.state === "in");
+// Whoever is turned off doesn't.
+export const signedIn = (id: Id): boolean => !state.off[id] && (id === "claude" ? state.accounts.claude?.state !== "missing" : state.accounts[id]?.state === "in");
 export const keyOf = (id: Id, model: Model): string => `${id}:${model.id}`;
 export const isShown = (id: Id, model: Model): boolean => state.picks[keyOf(id, model)] ?? !model.older;
 
@@ -421,10 +431,10 @@ export function flip(id: Id, model: Model): void {
   keep();
 }
 
-// Written down without names or addresses: only which ones are signed in, their models, and what the menu shows.
+// Written down without names or addresses: only which ones are signed in or turned off, their models, and what the menu shows.
 function keep(): void {
   if (!state.loaded) return;
-  set("providers", { in: PROVIDERS.filter((one) => state.accounts[one.id]?.state === "in").map((one) => one.id), models: state.models, picks: state.picks }).catch(() => {});
+  set("providers", { in: PROVIDERS.filter((one) => state.accounts[one.id]?.state === "in").map((one) => one.id), off: Object.keys(state.off), models: state.models, picks: state.picks }).catch(() => {});
 }
 
 const isModel = (value: unknown): value is Model => {
@@ -440,5 +450,6 @@ export async function recall(): Promise<void> {
     if (Array.isArray(list) && list.length && list.every(isModel)) state.models[id] = list;
   }
   for (const [key, on] of Object.entries(fields(kept.picks))) if (typeof on === "boolean") state.picks[key] = on;
+  state.off = Object.fromEntries((Array.isArray(kept.off) ? kept.off.filter(isId) : []).map((id) => [id, true]));
   for (const id of Array.isArray(kept.in) ? kept.in.filter(isId) : []) state.accounts[id] ??= { state: "in", who: "", plan: "", problem: "", at: 0 };
 }

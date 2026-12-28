@@ -3,8 +3,8 @@ import { Animated, Icon, TextInput } from "ardia/widgets";
 import { writeText } from "ardia/clipboard";
 import { open } from "ardia/tabs";
 import { dark as isDark } from "./look";
-import { check, flip, forgetCustom, isShown, keyOf, setUp, showSettings, signIn, signedIn, stopSigning, turnCustom } from "./accounts";
-import { carried, fallbackModel, forgetKey, isOff, isSaved, keyOf as readKey, keyedServer, listModels, read as readEndpoint, save as saveEndpoint, saveEffort, serverOf } from "./endpoint";
+import { check, flip, forgetCustom, isShown, keyOf, setUp, showSettings, signIn, signedIn, stopSigning, turn } from "./accounts";
+import { carried, fallbackModel, forgetKey, isSaved, keyOf as readKey, keyedServer, listModels, read as readEndpoint, save as saveEndpoint, saveEffort, serverOf } from "./endpoint";
 import { after } from "./after";
 import { change, choose, effortOf, modelOf, onChatPage, setUsual, state, toggleCareful, toggleSkill } from "./chat";
 import { CLI_OFF, cli, watchCli } from "./drive";
@@ -76,7 +76,7 @@ const keepCustom = () =>
   busyWith("Checking…", async () => {
     await saveEndpoint({ baseUrl: custom.baseUrl, model: custom.model, apiKey: custom.key, effort: custom.effort });
     Object.assign(custom, { key: "", folded: false, keyed: await keyedServer() });
-    await check("openai", true);
+    await turn("openai", true);
     const account = state.accounts.openai;
     if (account?.problem) return account.problem;
     return account?.plan ? "Saved. This server doesn't list its models, so ask something to see if it works." : "Ready.";
@@ -218,11 +218,12 @@ function Setup(props: { of: Provider; account: Account }) {
 }
 
 function standing(of: Provider, account: Account): string {
+  if (state.off[of.id]) return "Off";
   if (state.signing === of.id) return "Finish signing in on the page that opened";
   if (account.problem) return account.problem;
   if (account.state === "checking") return "Checking…";
   if (account.state === "missing") return "Not on this Mac yet";
-  if (account.state === "out") return of.id !== "openai" ? "Not signed in" : isSaved() && isOff() ? "Off" : "Not set up yet";
+  if (account.state === "out") return of.id === "openai" ? "Not set up yet" : "Not signed in";
   return account.who || "Signed in";
 }
 
@@ -295,37 +296,41 @@ function Person(props: { of: Provider; first: boolean; wide?: boolean }) {
   const { of } = props;
   const account: Account = state.accounts[of.id] ?? { state: "checking", who: "", plan: "", problem: "", at: 0 };
   const signing = state.signing === of.id;
-  const hasSetup = account.state === "missing" || (of.id === "claude" && account.state === "out") || of.id === "openai";
+  const off = state.off[of.id] === true;
+  const hasSetup = of.id === "openai" || (!off && (account.state === "missing" || (of.id === "claude" && account.state === "out")));
+  // Only where there is something to turn off: not for one that was never set up.
+  const switched = !signing && (of.id === "openai" ? isSaved() : off || signedIn(of.id) || account.state === "broken");
   const wide = state.setup === of.id && hasSetup;
   const setUp = () => change({ setup: wide ? null : of.id });
   const act = () => {
     if (signing) return <PushButton text="Cancel" onPress={stopSigning} />;
     if (of.id === "openai") return <PushButton text={wide ? "Close" : isSaved() ? "Change" : "Set Up"} onPress={setUp} />;
+    if (off) return null;
     if (account.state === "missing") return <PushButton text={wide ? "Close" : "Set Up"} onPress={setUp} />;
     if (account.state === "out") return <PushButton text={wide ? "Close" : "Sign In"} onPress={of.id === "claude" ? setUp : () => void signIn(of.id)} />;
     if (account.state === "broken") return <PushButton text="Try Again" onPress={() => void check(of.id, true)} />;
     return null;
   };
   // Some custom models have an @ in their name.
-  const named = of.id !== "openai" && account.state === "in" && !signing && !account.problem && account.who.includes("@");
+  const named = of.id !== "openai" && !off && account.state === "in" && !signing && !account.problem && account.who.includes("@");
   return (
     <div class="flex flex-col w-full">
       <Row
         first={props.first}
         icon={<Mark of={of.id} size={20} />}
         title={of.name}
-        more={[account.state === "in" ? account.plan : "", of.trial ? "Experimental" : ""].filter(Boolean).join(" · ")}
+        more={[account.state === "in" && !off ? account.plan : "", of.trial ? "Experimental" : ""].filter(Boolean).join(" · ")}
         note={named ? "" : standing(of, account)}
         under={named ? <Address of={of.id} text={account.who} wide={props.wide} /> : null}
       >
         {act()}
-        {of.id === "openai" && isSaved() ? (
-          <div class="shrink-0 flex items-center h-[28px] cursor-pointer" onClick={() => void turnCustom(isOff()).catch(() => {})}>
-            <Switch on={!isOff()} />
+        {switched ? (
+          <div class="shrink-0 flex items-center h-[28px] cursor-pointer" onClick={() => void turn(of.id, off).catch(() => {})}>
+            <Switch on={!off} />
           </div>
         ) : null}
       </Row>
-      {account.state === "in" && !signing ? <LimitsOf of={of.id} wide={props.wide} /> : null}
+      {account.state === "in" && !signing && !off ? <LimitsOf of={of.id} wide={props.wide} /> : null}
       {wide && !signing ? <Setup of={of} account={account} /> : null}
     </div>
   );

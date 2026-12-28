@@ -89,7 +89,8 @@ A chat with your own Claude Code beside the page, in Ardia's look. Codex and Ant
 - Four can answer (`src/providers.ts`). Claude Code, Codex and Antigravity each go through their own program on this Mac and
   their own sign-in (`src/accounts.ts`). This plugin sees no password, and writes down only which ones are ready and their models.
   A custom API key, if there is one, stays in the Keychain together with its server, and no other server is sent it
-  (`src/endpoint.ts`).
+  (`src/endpoint.ts`). Each has a switch in the settings (`turn` in `src/accounts.ts`): one that is off isn't in the menus, and nothing
+  of it is started or asked.
   - Claude Code (`src/claude.ts`). Its own list fills the menu, so new models appear by themselves.
   - Codex, through `codex app-server` (`src/codex.ts`). It gets the same page tools as Claude, asked in the same way. Its
     shell, file tools, plugins and own MCP servers are off, and anything else it asks to do is declined.

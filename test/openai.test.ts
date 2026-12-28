@@ -534,10 +534,10 @@ await wait(60);
 chat.newChat();
 chat.choose({ provider: "openai", model: "llama" });
 chat.setUsual({ provider: "openai", model: "llama", effort: "default" });
-// The one on the account's row: those in the lists below are pressed by their whole row.
-const knob = () => form().find((node) => node.$h?.click && node.$c.length === 1 && String(node.$c[0].$s).includes("w-[26px]"));
+// Those on the accounts, Custom API last. The ones in the lists below are pressed by their whole row.
+const knobs = () => form().filter((node) => node.$h?.click && node.$c.length === 1 && String(node.$c[0].$s).includes("w-[26px]"));
 const flick = async () => {
-  knob().$h.click();
+  knobs().at(-1).$h.click();
   await wait(60);
 };
 await flick();
@@ -550,7 +550,7 @@ await wait(60);
 ok("off, the server isn't asked anything", !G.__fetches.length, G.__fetches);
 await acc.recall();
 await acc.check("openai", true);
-ok("and it stays off after a restart", menu() === "" && JSON.parse(G.__kv.providers).in.includes("openai") === false, G.__kv.providers?.slice(0, 200));
+ok("and it stays off after a restart", menu() === "" && JSON.parse(G.__kv.providers).off.join() === "openai", G.__kv.providers?.slice(0, 200));
 const idle = await (async () => {
   const got: any[] = [];
   const one = openaiLink(wanted, { baseUrl: "" });
@@ -559,7 +559,7 @@ const idle = await (async () => {
   await wait(20);
   return got;
 })();
-ok("a chat that still asks it is told so, and nothing is sent", /is off/.test(idle[0]?.text) && idle.length === 1 && !G.__fetches.length, idle);
+ok("without an address nothing is sent", /no address/.test(idle[0]?.text) && idle.length === 1 && !G.__fetches.length, idle);
 await flick();
 ok("switched on again, all is back", menu() === "llama,mistral" && acc.signedIn("openai"), [menu(), chat.state.accounts.openai]);
 box("http://").$h.change("");
@@ -569,7 +569,7 @@ ok("Cancel brings it back", box("http://").$p.value === HOME && menu() === "llam
 box("http://").$h.change("");
 await press("Remove");
 ok("Remove forgets the address, the model, the key and the models", !(await read()).baseUrl && !(await read()).model && !("openai-key" in G.__secrets) && !chat.state.models.openai.length && menu() === "" && !JSON.parse(G.__kv.providers).models.openai.length, [await read(), G.__kv.providers?.slice(0, 300)]);
-ok("the row is as it was before it was set up", told().includes("Removed.") && !knob() && chat.state.usual === null && box("http://")?.$p.value === "", [told().slice(0, 400), chat.state.usual]);
+ok("the row is as it was before it was set up", told().includes("Removed.") && knobs().length === 1 && chat.state.usual === null && box("http://")?.$p.value === "", [told().slice(0, 400), chat.state.usual]);
 G.__fetch = async () => ({ status: 401, body: "{}" });
 await save({ baseUrl: HOME, model: "llama", apiKey: KEY });
 await acc.check("openai", true);

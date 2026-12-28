@@ -11,7 +11,7 @@ export const SECRET = "openai-key";
 const PLACE = "openai";
 const LOOKUP = 15_000;
 
-export type Endpoint = { baseUrl: string; model: string; effort: string; off: boolean };
+export type Endpoint = { baseUrl: string; model: string; effort: string };
 
 const BAD = "That isn't a web address. Use one that starts with http:// or https://.";
 const SCHEME = "Use an address that starts with http:// or https://.";
@@ -122,11 +122,10 @@ export function serverOf(raw: string): string {
   }
 }
 
-const NOTHING: Endpoint = { baseUrl: "", model: "", effort: "default", off: false };
+const NOTHING: Endpoint = { baseUrl: "", model: "", effort: "default" };
 let known: Endpoint = NOTHING;
-// Set up, whether it is on or not.
+// Set up, whether it is turned on or not.
 export const isSaved = (): boolean => known.baseUrl !== "" && known.model !== "";
-export const isOff = (): boolean => known.off;
 export const knownEffort = (): string => known.effort || "default";
 
 // Every company names its levels alike, but not every server knows them. So who comes to the custom one starts at the level kept for it.
@@ -149,7 +148,7 @@ export async function read(): Promise<Endpoint> {
   const baseUrl = typeof kept.baseUrl === "string" ? kept.baseUrl : "";
   const model = typeof kept.model === "string" ? kept.model.trim() : "";
   const effort = typeof kept.effort === "string" && kept.effort ? kept.effort : "default";
-  return (known = { baseUrl, model, effort, off: kept.off === true });
+  return (known = { baseUrl, model, effort });
 }
 
 async function secret(): Promise<{ server: string; key: string }> {
@@ -179,7 +178,7 @@ export function save(next: { baseUrl: string; model: string; apiKey?: string; ef
     const baseUrl = normalize(next.baseUrl);
     const model = next.model.trim();
     if (!model) throw new Error("Give the model a name.");
-    const kept = { baseUrl, model, effort: (next.effort ?? (await read()).effort) || "default", off: false };
+    const kept = { baseUrl, model, effort: (next.effort ?? (await read()).effort) || "default" };
     const key = next.apiKey?.trim();
     try {
       if (key) await secretSet(SECRET, JSON.stringify({ server: serverOf(baseUrl), key }));
@@ -192,15 +191,12 @@ export function save(next: { baseUrl: string; model: string; apiKey?: string; ef
   });
 }
 
-const put = (some: Partial<Endpoint>): Promise<void> =>
+export const saveEffort = (effort: string): Promise<void> =>
   inTurn(async () => {
-    const kept = { ...(await read()), ...some };
+    const kept = { ...(await read()), effort };
     await set(PLACE, kept);
     known = kept;
   });
-export const saveEffort = (effort: string): Promise<void> => put({ effort });
-// Off, it answers nothing and its models are gone from the menus. The address, the model and the key stay for the next time.
-export const saveOff = (off: boolean): Promise<void> => put({ off });
 
 export const forget = (): Promise<void> =>
   inTurn(async () => {
@@ -211,8 +207,8 @@ export const forget = (): Promise<void> =>
   });
 
 export async function configured(): Promise<boolean> {
-  const { baseUrl, model, off } = await read();
-  return !off && !!model && serverOf(baseUrl) !== "";
+  const { baseUrl, model } = await read();
+  return !!model && serverOf(baseUrl) !== "";
 }
 
 export const fallbackModel = (id: string): Model => openaiModels([{ id }])[0] ?? { id, name: id, full: id, about: "", efforts: ["default"], usual: "default", older: false };

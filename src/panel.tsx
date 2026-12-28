@@ -983,6 +983,7 @@ function arrive(): void {
 
 // For somebody who has just turned this on: says what is missing before they type a question for nothing.
 export const missing = (): string => {
+  if (state.off[state.provider]) return `${provider(state.provider).name} is turned off`;
   if (state.provider !== "claude") return "";
   const at = state.accounts.claude?.state;
   return at === "missing" ? "Claude Code isn’t on this Mac yet" : at === "out" ? "Claude Code isn’t signed in yet" : "";
@@ -993,7 +994,11 @@ export function Missing(props: { live: boolean; class?: string }) {
   return (
     <div class={`flex flex-col items-center gap-[10px] ${props.class ?? ""}`}>
       <div class="text-[12px] leading-[16px] text-muted">{text}</div>
-      <PushButton text="Set Up" onPress={() => void (props.live && openSetup("claude"))} />
+      {state.off[state.provider] ? (
+        <PushButton text="Open Settings" onPress={() => void (props.live && openSettings())} />
+      ) : (
+        <PushButton text="Set Up" onPress={() => void (props.live && openSetup("claude"))} />
+      )}
     </div>
   );
 }
